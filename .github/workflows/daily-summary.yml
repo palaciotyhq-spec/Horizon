@@ -23,6 +23,10 @@ jobs:
       OPENCODE_GO_KEY: ${{ secrets.OPENCODE_GO_KEY }}
       # 该网关要求携带路由头，值用 run id 生成，保证同一次运行内稳定
       HORIZON_EXTRA_HEADERS: '{"x-opencode-session":"horizon-${{ github.run_id }}-${{ github.run_attempt }}"}'
+      # QQ 邮箱 SMTP 授权码（不是登录密码），只存在于 Secret
+      EMAIL_PASSWORD: ${{ secrets.EMAIL_PASSWORD }}
+      # 收件人名单（JSON 数组字符串），放 Secret 避免把邮箱写进公开仓库
+      EMAIL_SUBSCRIBERS: ${{ secrets.EMAIL_SUBSCRIBERS }}
 
     steps:
       - name: 取出仓库代码
@@ -44,6 +48,17 @@ jobs:
 
       - name: 启用 GitHub 版配置
         run: cp data/config.github.json data/config.json
+
+      - name: 写入邮件订阅者
+        env:
+          SUBS: ${{ secrets.EMAIL_SUBSCRIBERS }}
+        run: |
+          if [ -n "$SUBS" ]; then
+            printf '%s\n' "$SUBS" > data/subscribers.json
+            echo "subscribers.json: $(cat data/subscribers.json)"
+          else
+            echo "EMAIL_SUBSCRIBERS 未设置，跳过邮件投递"
+          fi
 
       - name: 跑 Horizon
         # 注意：没配置的 Secret 会变成空字符串，而 Horizon 对"已设置但为空"的
