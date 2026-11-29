@@ -1,0 +1,74 @@
+name: Daily Horizon Summary
+
+# 触发方式：定时 + 手动按钮
+on:
+  schedule:
+    # GitHub 的 cron 只认 UTC。23:00 UTC = 北京时间 07:00。
+    # 故意提前一小时，用来抵掉 GitHub 调度高峰期的延迟。
+    - cron: "0 23 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write      # 需要把产物 commit 回去 / 推到 gh-pages
+
+concurrency:
+  group: horizon-daily
+  cancel-in-progress: false
+
+jobs:
+  daily-summary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90          # 单 job 硬上限是 6 小时，这里收紧，卡死就早点失败
+
+    steps:
+      - name: 取出仓库代码
+        uses: actions/checkout@v4
+
+      - name: 装 Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 装 uv（带缓存，第二次起快很多）
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.26"
+          enable-cache: true
+
+      - name: 装依赖
+        run: uv sync
+
+      - name: 启用 GitHub 版配置
+        run: cp data/config.github.json data/config.json
+
+      - name: 跑 Horizon
+        env:
+          # 密钥只在这里出现，不会写进仓库任何文件
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          LWN_KEY: ${{ secrets.LWN_KEY }}
+          HORIZON_WEBHOOK_URL: ${{ secrets.HORIZON_WEBHOOK_URL }}
+        run: uv run horizon --hours 24
+
+      - name: 看一眼产物（失败也会执行，方便排查）
+        if: always()
+        run: |
+          echo "== data/summaries =="
+          ls -1 data/summaries 2>/dev/null || echo "(空)"
+          echo "== docs 里最新的 md =="
+          ls -1t docs/*.md 2>/dev/null | head -5 || echo "(空)"
+
+      - name: 记下当天日期
+        run: echo "DATE=$(date +'%Y-%m-%d')" >> "$GITHUB_ENV"
+
+      - name: 发布到 GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./docs
+          keep_files: true          # 旧日报保留，不被覆盖掉
+          commit_message: "Daily Summary: ${{ env.DATE }}"
+          publish_branch: gh-pages
+          enable_jekyll: true       # 让 .md 按 Jekyll 渲染成网页
