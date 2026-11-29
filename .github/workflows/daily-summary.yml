@@ -46,9 +46,8 @@ jobs:
         run: cp data/config.github.json data/config.json
 
       - name: 跑 Horizon
-        env:
-          LWN_KEY: ${{ secrets.LWN_KEY }}
-          HORIZON_WEBHOOK_URL: ${{ secrets.HORIZON_WEBHOOK_URL }}
+        # 注意：没配置的 Secret 会变成空字符串，而 Horizon 对"已设置但为空"的
+        # HORIZON_WEBHOOK_URL 会直接报错，所以这里不注入这两个变量。
         run: uv run horizon --hours 24
 
       - name: 看一眼产物（失败也执行）
