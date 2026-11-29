@@ -1,5 +1,6 @@
 """AI client abstraction supporting multiple providers."""
 
+import json
 import os
 import re
 from abc import ABC, abstractmethod
@@ -57,6 +58,33 @@ def _resolve_api_key(config: AIConfig, *, fallback: Optional[str] = None) -> str
     if fallback is not None:
         return fallback
     raise ValueError(_missing_api_key_message(config))
+
+
+def _resolve_extra_headers() -> Optional[Dict[str, str]]:
+    """Extra HTTP headers for OpenAI-compatible endpoints.
+
+    Read from the HORIZON_EXTRA_HEADERS environment variable, a JSON object
+    such as {"x-opencode-session": "horizon-123"}. Some gateways require a
+    routing header before they will serve a request; keeping this out of the
+    config file means the value can be generated per run.
+    """
+    raw = os.getenv("HORIZON_EXTRA_HEADERS", "").strip()
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        logger.warning("Ignoring HORIZON_EXTRA_HEADERS: not valid JSON")
+        return None
+    if not isinstance(parsed, dict):
+        logger.warning("Ignoring HORIZON_EXTRA_HEADERS: expected a JSON object")
+        return None
+    headers = {
+        str(key).strip(): str(value)
+        for key, value in parsed.items()
+        if str(key).strip()
+    }
+    return headers or None
 
 
 def _missing_api_key_message(config: AIConfig) -> str:
@@ -271,6 +299,9 @@ class OpenAIClient(AIClient):
         base_url = self._resolve_base_url(config)
         if base_url:
             kwargs["base_url"] = base_url
+        extra_headers = _resolve_extra_headers()
+        if extra_headers:
+            kwargs["default_headers"] = extra_headers
 
         self.client = AsyncOpenAI(**kwargs)
         self.model = config.model
