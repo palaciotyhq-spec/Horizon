@@ -1,10 +1,9 @@
 name: Daily Horizon Summary
 
-# 触发：每天定时 + 手动按钮
+# 触发：由 horizon-cron 仓库的 GitHub 原生 cron 通过 workflow_dispatch 调用 + 手动按钮
+# 说明：fork 出来的仓库其 schedule 被 GitHub 默认禁用（实测 enable API 也救不回来），
+# 因此在仓库外另建普通仓库 horizon-cron 承担定时器角色，本仓库只接受 dispatch。
 on:
-  schedule:
-    # GitHub cron 只认 UTC。23:00 UTC = 北京时间 07:00（提前一小时抵掉调度延迟）
-    - cron: "0 23 * * *"
   workflow_dispatch:
 
 permissions:
