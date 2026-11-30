@@ -1,0 +1,17 @@
+name: Schedule Ping
+
+# 临时诊断：验证 fork 仓库的 schedule 触发器是否会真的触发
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: echo
+        run: echo "ping at $(date -u +%FT%TZ) event=${{ github.event_name }}"
